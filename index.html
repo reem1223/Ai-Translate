@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Conversation Translator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700&display=swap');
+        body { font-family: 'Assistant', sans-serif; background-color: #f8fafc; overflow: hidden; }
+        .chat-container { height: calc(100vh - 280px); scroll-behavior: smooth; }
+        .mic-button { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .mic-active { transform: scale(1.1); animation: pulse-ring 1.5s infinite; background-color: #ef4444 !important; }
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+            70% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        .message-bubble { animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="flex flex-col h-screen">
+
+    <!-- Header -->
+    <header class="bg-slate-900 text-white p-5 shadow-2xl shrink-0">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-indigo-500 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                    <i class="fas fa-robot text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight">AI Translator</h1>
+                    <p class="text-[10px] text-slate-400 font-medium">REAL-TIME CONVERSATION</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-3">
+                <!-- Settings Icon -->
+                <button id="settingsBtn" class="bg-white/10 hover:bg-white/20 p-2 rounded-lg transition-colors text-sm">
+                    <i class="fas fa-cog"></i>
+                </button>
+
+                <!-- Language Selection -->
+                <div class="flex items-center gap-2 bg-slate-800 p-1.5 rounded-xl border border-slate-700">
+                    <select id="langSelect" class="bg-transparent text-white text-sm px-2 outline-none cursor-pointer font-semibold">
+                        <option value="en-US" data-voice="Puck" data-label="English" class="text-slate-900">אנגלית (English)</option>
+                        <option value="ru-RU" data-voice="Charon" data-label="Russian" class="text-slate-900">רוסית (Русский)</option>
+                        <option value="th-TH" data-voice="Aoede" data-label="Thai" class="text-slate-900">תאילנדית (ไทย)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Chat History -->
+    <main id="chatBox" class="chat-container flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
+        <div class="flex justify-center mt-4">
+            <div class="bg-white/80 backdrop-blur-sm border border-slate-200 text-slate-500 text-[11px] px-4 py-1.5 rounded-full shadow-sm font-bold">
+                <i class="fas fa-info-circle ml-1"></i> צד א' מתחיל את השיחה בעברית
+            </div>
+        </div>
+    </main>
+
+    <!-- Status Bar -->
+    <div id="statusIndicator" class="hidden bg-indigo-50 border-t border-indigo-100 px-6 py-2 flex items-center gap-3 text-xs font-bold text-indigo-600">
+        <div class="flex gap-1">
+            <span class="w-1.5 h-1.5 bg-indigo-600 rounded-full animate-bounce" style="animation-delay: 0.1s"></span>
+            <span class="w-1.5 h-1.5 bg-indigo-600 rounded-full animate-bounce" style="animation-delay: 0.2s"></span>
+            <span class="w-1.5 h-1.5 bg-indigo-600 rounded-full animate-bounce" style="animation-delay: 0.3s"></span>
+        </div>
+        <span id="statusText">מעבד נתונים...</span>
+    </div>
+
+    <!-- API Key Settings Modal -->
+    <div id="settingsModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl">
+            <h2 class="text-lg font-bold mb-2">הגדרות מערכת</h2>
+            <p class="text-xs text-slate-500 mb-4">מפתח ה-API משמש לביצוע התרגום וההקראה.</p>
+            <div class="space-y-4">
+                <div>
+                    <label class="text-[10px] font-bold text-slate-400 uppercase">Gemini API Key</label>
+                    <input type="password" id="apiKeyInput" class="w-full mt-1 bg-slate-100 border-none p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500" placeholder="הזן מפתח כאן...">
+                </div>
+                <button id="saveKeyBtn" class="w-full bg-slate-900 text-white font-bold py-3 rounded-xl hover:bg-slate-800 transition-colors">שמור וסגור</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Controls -->
+    <footer class="bg-white border-t border-slate-100 p-6 pb-12 shadow-[0_-10px_40px_rgba(0,0,0,0.03)] shrink-0">
+        <div class="flex justify-between items-center max-w-sm mx-auto">
+            
+            <!-- Side A Button -->
+            <div class="flex flex-col items-center gap-3">
+                <button id="btnA" class="mic-button w-20 h-20 bg-indigo-600 rounded-3xl flex items-center justify-center text-white shadow-xl shadow-indigo-600/20 active:scale-90 transition-transform">
+                    <i class="fas fa-microphone text-3xl"></i>
+                </button>
+                <span class="text-[11px] font-black text-indigo-900 tracking-widest uppercase">צד א'</span>
+            </div>
+
+            <div class="flex flex-col items-center gap-1 opacity-20">
+                <div class="w-1 h-1 bg-slate-400 rounded-full"></div>
+                <div class="w-1 h-1 bg-slate-400 rounded-full"></div>
+                <div class="w-1 h-1 bg-slate-400 rounded-full"></div>
+            </div>
+
+            <!-- Side B Button -->
+            <div class="flex flex-col items-center gap-3">
+                <button id="btnB" class="mic-button w-20 h-20 bg-emerald-600 rounded-3xl flex items-center justify-center text-white shadow-xl shadow-emerald-600/20 active:scale-90 transition-transform">
+                    <i class="fas fa-microphone text-3xl"></i>
+                </button>
+                <span id="labelB" class="text-[11px] font-black text-emerald-900 tracking-widest uppercase text-center">צד ב'</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Default API Key from User
+        const DEFAULT_KEY = "AIzaSyDaDHUPS0G7fcw4bqFt23th_eWHAwtgRz0";
+        
+        // Use stored key or default
+        let userKey = localStorage.getItem('gemini_translator_key') || DEFAULT_KEY;
+        const getApiKey = () => userKey;
+
+        let recognition = null;
+        let isActive = false;
+        let currentSpeaker = 'A';
+
+        const chatBox = document.getElementById('chatBox');
+        const langSelect = document.getElementById('langSelect');
+        const btnA = document.getElementById('btnA');
+        const btnB = document.getElementById('btnB');
+        const labelB = document.getElementById('labelB');
+        const statusIndicator = document.getElementById('statusIndicator');
+        const statusText = document.getElementById('statusText');
+        const settingsBtn = document.getElementById('settingsBtn');
+        const settingsModal = document.getElementById('settingsModal');
+        const apiKeyInput = document.getElementById('apiKeyInput');
+        const saveKeyBtn = document.getElementById('saveKeyBtn');
+
+        window.onload = () => {
+            setupSpeechEngine();
+            updateLabels();
+            apiKeyInput.value = getApiKey();
+        };
+
+        // Settings Logic
+        settingsBtn.onclick = () => settingsModal.classList.remove('hidden');
+        saveKeyBtn.onclick = () => {
+            userKey = apiKeyInput.value.trim();
+            localStorage.setItem('gemini_translator_key', userKey);
+            settingsModal.classList.add('hidden');
+        };
+
+        langSelect.onchange = updateLabels;
+
+        function updateLabels() {
+            const opt = langSelect.options[langSelect.selectedIndex];
+            labelB.innerText = `צד ב' (${opt.getAttribute('data-label')})`;
+        }
+
+        function setupSpeechEngine() {
+            if (!('webkitSpeechRecognition' in window)) {
+                addMessage('מערכת', 'זיהוי קולי לא נתמך בדפדפן זה. השתמש בכרום.', 'system');
+                return;
+            }
+            recognition = new webkitSpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+
+            recognition.onstart = () => {
+                isActive = true;
+                const btn = currentSpeaker === 'A' ? btnA : btnB;
+                btn.classList.add('mic-active');
+                showStatus(currentSpeaker === 'A' ? 'מקשיב לעברית...' : `מקשיב ל${langSelect.options[langSelect.selectedIndex].getAttribute('data-label')}...`);
+            };
+
+            recognition.onresult = (e) => {
+                const text = e.results[0][0].transcript;
+                handleVoiceInput(text);
+            };
+
+            recognition.onerror = (e) => {
+                console.error("Speech error", e.error);
+                stopUIVisuals();
+            };
+
+            recognition.onend = stopUIVisuals;
+        }
+
+        function stopUIVisuals() {
+            isActive = false;
+            hideStatus();
+            btnA.classList.remove('mic-active');
+            btnB.classList.remove('mic-active');
+        }
+
+        btnA.onclick = () => { if(!isActive) { currentSpeaker = 'A'; recognition.lang = 'he-IL'; recognition.start(); } };
+        btnB.onclick = () => { if(!isActive) { currentSpeaker = 'B'; recognition.lang = langSelect.value; recognition.start(); } };
+
+        async function handleVoiceInput(text) {
+            const selectedOpt = langSelect.options[langSelect.selectedIndex];
+            const targetLangLabel = selectedOpt.getAttribute('data-label');
+            const targetVoice = selectedOpt.getAttribute('data-voice');
+
+            // Log User's Speech
+            addMessage(currentSpeaker === 'A' ? 'אתה' : 'צד ב\'', text, currentSpeaker === 'A' ? 'msgA' : 'msgB');
+
+            showStatus('מבצע תרגום AI...');
+            try {
+                if (currentSpeaker === 'A') {
+                    // Hebrew to Foreign
+                    const translation = await translate(text, 'Hebrew', targetLangLabel);
+                    addMessage(`תרגום ל-${targetLangLabel}`, translation, 'transB');
+                    // Play Voice for Side B
+                    await playAudio(translation, targetVoice, targetLangLabel);
+                } else {
+                    // Foreign to Hebrew (Text only for Side A)
+                    const translation = await translate(text, targetLangLabel, 'Hebrew');
+                    addMessage('תרגום לעברית', translation, 'transA');
+                }
+            } catch (err) {
+                console.error("Workflow error", err);
+                addMessage('מערכת', 'שגיאת API - בדוק את המפתח בהגדרות.', 'system');
+            } finally {
+                hideStatus();
+            }
+        }
+
+        async function translate(text, from, to) {
+            const prompt = `Translate this text from ${from} to ${to}: "${text}". Output only the translated text.`;
+            const data = await callGemini(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${getApiKey()}`, {
+                contents: [{ parts: [{ text: prompt }] }]
+            });
+            return data.candidates[0].content.parts[0].text.trim();
+        }
+
+        async function playAudio(text, voiceName, langName) {
+            showStatus(`משמיע תרגום ב${langName}...`);
+            
+            // Using a structured prompt for the TTS ensures correct phonetic engine
+            const ttsPrompt = `Say in ${langName}: ${text}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: ttsPrompt }] }],
+                generationConfig: { 
+                    responseModalities: ["AUDIO"],
+                    speechConfig: { 
+                        voiceConfig: { 
+                            prebuiltVoiceConfig: { voiceName: voiceName } 
+                        } 
+                    } 
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            try {
+                const data = await callGemini(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${getApiKey()}`, payload);
+                const audioBase64 = data.candidates[0].content.parts[0].inlineData.data;
+                const mime = data.candidates[0].content.parts[0].inlineData.mimeType;
+                const sampleRate = parseInt(mime.split('rate=')[1]) || 24000;
+
+                const blob = pcmToWav(audioBase64, sampleRate);
+                const audio = new Audio(URL.createObjectURL(blob));
+                await audio.play();
+            } catch (err) {
+                console.error("Audio error", err);
+            }
+        }
+
+        async function callGemini(url, body) {
+            for (let i = 0; i < 5; i++) {
+                try {
+                    const res = await fetch(url, { 
+                        method: 'POST', 
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body) 
+                    });
+                    if (!res.ok) throw new Error(`API Error: ${res.status}`);
+                    return await res.json();
+                } catch (e) {
+                    if (i === 4) throw e;
+                    await new Promise(r => setTimeout(r, 1000 * Math.pow(2, i)));
+                }
+            }
+        }
+
+        function pcmToWav(base64, sampleRate) {
+            const binary = atob(base64);
+            const dataLen = binary.length;
+            const buffer = new ArrayBuffer(44 + dataLen);
+            const view = new DataView(buffer);
+            const writeStr = (p, s) => { for(let i=0; i<s.length; i++) view.setUint8(p+i, s.charCodeAt(i)); };
+
+            writeStr(0, 'RIFF');
+            view.setUint32(4, 36 + dataLen, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); // PCM
+            view.setUint16(22, 1, true); // Mono
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeStr(36, 'data');
+            view.setUint32(40, dataLen, true);
+            for (let i = 0; i < dataLen; i++) view.setUint8(44 + i, binary.charCodeAt(i));
+            
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        function addMessage(sender, text, type) {
+            const wrapper = document.createElement('div');
+            wrapper.className = `flex w-full message-bubble ${type.includes('A') || type === 'msgA' ? 'justify-start' : 'justify-end'}`;
+            
+            let colorClass = "bg-white text-slate-800 border-slate-200";
+            if (type === 'msgA') colorClass = "bg-indigo-50 text-indigo-900 border-indigo-100";
+            if (type === 'msgB') colorClass = "bg-emerald-50 text-emerald-900 border-emerald-100";
+            if (type === 'transA') colorClass = "bg-indigo-600 text-white font-bold shadow-lg shadow-indigo-200 border-transparent";
+            if (type === 'transB') colorClass = "bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-200 border-transparent";
+            if (type === 'system') colorClass = "bg-red-50 text-red-700 text-[10px] border-red-100";
+
+            wrapper.innerHTML = `
+                <div class="max-w-[85%] p-4 rounded-3xl border ${colorClass} shadow-sm">
+                    <div class="text-[9px] uppercase font-black opacity-40 mb-1 tracking-wider">${sender}</div>
+                    <div class="text-[14px] leading-relaxed">${text}</div>
+                </div>
+            `;
+            chatBox.appendChild(wrapper);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function showStatus(msg) { statusIndicator.classList.remove('hidden'); statusText.innerText = msg; }
+        function hideStatus() { statusIndicator.classList.add('hidden'); }
+    </script>
+</body>
+</html>
